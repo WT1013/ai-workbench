@@ -14,9 +14,23 @@ const METRIC_DEFS = {
   pure:  { doc: "pure",  label: "纯智能体占比", en: "PURE AI",    unit: "%", target: 35,   dir: "gte", prev: "pPure" },
   reply: { doc: "reply", label: "3分钟回复率",  en: "REPLY 3MIN", unit: "%", target: 95,   dir: "gte", prev: "pReply" },
   exp:   { doc: "exp",   label: "体验分",      en: "SCORE",      unit: "",  target: null, dir: "gte", prev: "pExp" },
-  risk:  { doc: "risk",  label: "风控率",      en: "RISK",       unit: "%", target: 15,   dir: "lte", prev: "pRisk" }
+  risk:  { doc: "risk",  label: "风控率",      en: "RISK",       unit: "%", target: 15,   dir: "lte", prev: "pRisk" },
+  /* 天猫生意参谋「询单转化」（2026-11-25）：与探域转化率并列，来源 sycm */
+  iconv:   { doc: "iconv",   label: "询单转化率", en: "INQ CONV", unit: "%",  target: null, dir: "gte", prev: "pIconv" },
+  inquire: { doc: "inquire", label: "询单人数",   en: "INQUIRY",  unit: "人", target: null, dir: "gte", prev: "pInquire" },
+  /* 京东京麦「接待数据」（2026-11-25，仅 VEEVCC京东自营旗舰店有值） */
+  preRecv:      { doc: "preRecv",      label: "售前接待人数",   en: "PRE RECV",  unit: "人", target: null, dir: "gte", prev: "pPreRecv" },
+  preRecvFront: { doc: "preRecvFront", label: "前置售前接待",   en: "PRE FRONT", unit: "人", target: null, dir: "gte", prev: "pPreRecvFront" },
+  ord24h:       { doc: "ord24h",       label: "24H下单人数",    en: "ORDER 24H", unit: "人", target: null, dir: "gte", prev: "pOrd24h" },
+  ord24hFront:  { doc: "ord24hFront",  label: "前置24H下单",    en: "ORD FRONT", unit: "人", target: null, dir: "gte", prev: "pOrd24hFront" },
+  review:       { doc: "review",       label: "评价量",         en: "REVIEW",    unit: "条", target: null, dir: "gte", prev: "pReview" },
+  goodReview:   { doc: "goodReview",   label: "好评量",         en: "GOOD REV",  unit: "条", target: null, dir: "gte", prev: "pGoodReview" },
+  /* 抖店飞鸽「客服表现」（2026-11-25）：前置 = 客服「暖暖1」个人维度 */
+  dydReview:    { doc: "dydReview",    label: "前置评价数",     en: "DY REVIEW", unit: "条", target: null, dir: "gte", prev: "pDydReview" },
+  dydSatisfy:   { doc: "dydSatisfy",   label: "前置满意数",     en: "DY SATIS",  unit: "条", target: null, dir: "gte", prev: "pDydSatisfy" }
 };
-const METRIC_ORDER = ["adopt", "gen", "conv", "pure", "reply", "exp", "risk"];
+const METRIC_ORDER = ["adopt", "gen", "conv", "iconv", "pure", "reply", "exp", "risk", "inquire",
+  "preRecv", "ord24h", "preRecvFront", "ord24hFront", "review", "goodReview", "dydReview", "dydSatisfy"];
 const SLOT_STORE = "csa-mc-slots-v1";
 const DEFAULT_SLOTS = ["adopt", "gen", "conv", "pure"];
 
@@ -120,6 +134,41 @@ function metricVal(sd, field) {
   return (v !== undefined && v !== null && String(v) !== "") ? parseFloat(v) : null;
 }
 
+/* 店铺在指定月份是否显示（2026-11-25：12 月店铺大调整）
+   · retired === true       → 从 retiredFrom 那个月起隐藏；更早月份仍显示（月报/日报要回溯历史）
+   · activeFrom = YYYY-MM   → 该月之前不显示（12 月新店不出现在 11 月视图）
+   ym 缺省 = 当前最新有数据月 */
+function shopVisibleIn(shop, ym) {
+  if (!shop) return true;
+  const month = ym || (cloudLatestDate ? cloudLatestDate.slice(0, 7) : "");
+  if (shop.retired === true) {
+    const from = String(shop.retiredFrom || "2026-12-01").slice(0, 7);
+    if (month && month >= from) return false;
+  }
+  if (shop.activeFrom) {
+    const from = String(shop.activeFrom).slice(0, 7);
+    if (month && month < from) return false;
+  }
+  return true;
+}
+function visibleShops(list, ym) {
+  return (list || []).filter((s) => shopVisibleIn(s, ym));
+}
+/* 重点店标记按月生效（2026-11-25 起，2026-12-01 加 keyFrom）：
+   · key===true 且落在 [keyFrom, keyUntil] 区间内才算该月重点
+   · 退店的重点店保留 key，只加 keyUntil → 历史月份仍是重点，退店月起自动失效
+   · 新晋重点店加 keyFrom → 更早月份不会被误标成重点 */
+function isKeyShopIn(shop, ym) {
+  if (!shop || shop.key !== true) return false;
+  const month = ym || (cloudLatestDate ? cloudLatestDate.slice(0, 7) : "");
+  if (!month) return true;
+  if (shop.keyFrom && month < String(shop.keyFrom).slice(0, 7)) return false;
+  if (shop.keyUntil && month > String(shop.keyUntil).slice(0, 7)) return false;
+  return true;
+}
+/* 采集未开通的店（12 月新店）不参与「缺数据/下降/风控」告警，避免整片报错 */
+function isPendingShop(shop) { return !!(shop && shop.pending === true); }
+
 /* 日期键 YYYY-MM-DD 偏移（2026-10-26 指标卡环比用） */
 function shiftDateKey(key, delta) {
   const d = new Date(key + "T00:00:00");
@@ -165,6 +214,20 @@ function buildDocuments(shops, days, date) {
     const expRaw = metricVal(sd, "experienceScore");
     const exp = expRaw !== null ? expRaw : (date ? nearestMetricVal(days, date, shop.id, "experienceScore", 14) : null);
     const risk = metricVal(sd, "riskRate");
+    /* 生意参谋「询单转化」（2026-11-25）：只天猫店有，其他店为 null */
+    const inquire = metricVal(sd, "inquiryCount");
+    const inquiryFinal = metricVal(sd, "inquiryFinalPay");
+    const iconv = metricVal(sd, "inquiryConvRate");
+    /* 京东京麦「接待数据」（2026-11-25）：只有京东店有值 */
+    const preRecv = metricVal(sd, "preReception");
+    const preRecvFront = metricVal(sd, "preReceptionPrev");
+    const ord24h = metricVal(sd, "order24h");
+    const ord24hFront = metricVal(sd, "order24hPrev");
+    const review = metricVal(sd, "reviewCount");
+    const goodReview = metricVal(sd, "goodReviewCount");
+    /* 抖店飞鸽「客服表现」（2026-11-25）：只有抖音店有值，前置 = 客服「暖暖1」 */
+    const dydReview = metricVal(sd, "dydCommentCnt");
+    const dydSatisfy = metricVal(sd, "dydGoodCommentCnt");
     const expAvg = (exp !== null && monthPrefix) ? monthAvgVal(days, monthPrefix, shop.id, "experienceScore") : null;
     // 环比基准：前一天（2026-10-26 指标卡四段式）
     const prevDateStr = date ? shiftDateKey(date, -1) : null;
@@ -176,11 +239,26 @@ function buildDocuments(shops, days, date) {
     const pReply = metricVal(sdP, "threeMinReplyRate");
     const pExp = prevDateStr ? nearestMetricVal(days, prevDateStr, shop.id, "experienceScore", 14) : null;
     const pRisk = metricVal(sdP, "riskRate");
-    const isKey = shop.key === true;
+    const pInquire = metricVal(sdP, "inquiryCount");
+    const pIconv = metricVal(sdP, "inquiryConvRate");
+    const pPreRecv = metricVal(sdP, "preReception");
+    const pPreRecvFront = metricVal(sdP, "preReceptionPrev");
+    const pOrd24h = metricVal(sdP, "order24h");
+    const pOrd24hFront = metricVal(sdP, "order24hPrev");
+    const pReview = metricVal(sdP, "reviewCount");
+    const pGoodReview = metricVal(sdP, "goodReviewCount");
+    const pDydReview = metricVal(sdP, "dydCommentCnt");
+    const pDydSatisfy = metricVal(sdP, "dydGoodCommentCnt");
+    const isKey = isKeyShopIn(shop, monthPrefix);
+    /* 京东店只走京麦数据、抖音店只走飞鸽数据，都没有探域的采纳/生成/转化，不能按"缺数据"处理（2026-11-25） */
+    const isJdm = shop.jdm === true || shop.source === "jdm";
+    const isDyd = shop.dyd === true || shop.source === "dyd";
     const fmt = (v) => (v === null ? "--" : String(v));
     const missCore = [adopt, gen, conv, pure, reply].some((v) => v === null);
     let status = "达标", priority = "中";
-    if (missCore) { status = "缺数据"; priority = "高"; }
+    if (isJdm) { status = "京东店铺"; priority = "低"; }
+    else if (isDyd) { status = "抖音店铺"; priority = "低"; }
+    else if (missCore) { status = "缺数据"; priority = "高"; }
     else if (reply !== null && reply > 0 && reply < 95) { status = "回复率偏低"; priority = "高"; }
     else if (exp !== null && expAvg !== null && expAvg - exp >= 0.3) { status = "体验分下跌"; priority = "高"; }
     return {
@@ -204,7 +282,10 @@ function buildDocuments(shops, days, date) {
       ],
       accent: isKey ? "warm" : (adopt !== null && adopt >= 50 ? "green" : "mist"),
       completion: adopt === null ? 0 : Math.round(adopt),
-      metrics: { adopt, gen, conv, pure, reply, exp, expAvg, risk, pAdopt, pGen, pConv, pPure, pReply, pExp, pRisk }
+      metrics: { adopt, gen, conv, pure, reply, exp, expAvg, risk, pAdopt, pGen, pConv, pPure, pReply, pExp, pRisk, inquire, inquiryFinal, iconv, pInquire, pIconv,
+        preRecv, preRecvFront, ord24h, ord24hFront, review, goodReview,
+        pPreRecv, pPreRecvFront, pOrd24h, pOrd24hFront, pReview, pGoodReview,
+        dydReview, dydSatisfy, pDydReview, pDydSatisfy }
     };
   });
 }
@@ -222,7 +303,10 @@ function buildGroups(docs) {
   ];
   const missItems = []; // { name, days: [day] }
   const todayKey = todayKeyStr();
-  cloudShops.forEach((shop) => {
+  visibleShops(cloudShops, monthPrefix).forEach((shop) => {
+    if (shop.jdm === true || shop.source === "jdm") return; // 京东店不参与探域「缺数据」统计
+    if (shop.dyd === true || shop.source === "dyd") return; // 抖音店不参与探域「缺数据」统计
+    if (isPendingShop(shop)) return; // 12 月新店采集未开通
     const map = {}; // day -> [metrics]
     Object.keys(cloudDays).forEach((dt) => {
       if (dt.indexOf(monthPrefix) !== 0) return;
@@ -252,7 +336,10 @@ function buildGroups(docs) {
     { key: "pureAgentRatio", label: "纯智能体" }
   ];
   const dropItems = [];
-  cloudShops.forEach((shop) => {
+  visibleShops(cloudShops, yKey.slice(0, 7)).forEach((shop) => {
+    if (shop.jdm === true || shop.source === "jdm") return; // 京东店不参与探域「下降」统计
+    if (shop.dyd === true || shop.source === "dyd") return; // 抖音店不参与探域「下降」统计
+    if (isPendingShop(shop)) return; // 12 月新店采集未开通
     const downs = [];
     dropFields.forEach((m) => {
       const sdY = cloudDays[yKey] && cloudDays[yKey].shopData && cloudDays[yKey].shopData[shop.id];
@@ -384,9 +471,9 @@ let monthlyMetric = "adoptionRate";
 let monthlyYear = new Date().getFullYear();
 let monthlyMonth = new Date().getMonth();
 
-/* 重点店铺(key===true)置顶，其余保持原顺序（与「店铺库」列表一致） */
-function shopsKeyFirst(list) {
-  return list.slice().sort((a, b) => (b.key === true ? 1 : 0) - (a.key === true ? 1 : 0));
+/* 重点店铺(key===true 且未过 keyUntil)置顶，其余保持原顺序（与「店铺库」列表一致） */
+function shopsKeyFirst(list, ym) {
+  return list.slice().sort((a, b) => (isKeyShopIn(b, ym) ? 1 : 0) - (isKeyShopIn(a, ym) ? 1 : 0));
 }
 
 function pctSuffix(metric) {
@@ -545,7 +632,7 @@ function renderMonthlyTable() {
   head.innerHTML = headHtml;
 
   // 第一遍：收集每日值与月均
-  const rows = shopsKeyFirst(cloudShops).map((shop) => {
+  const rows = shopsKeyFirst(visibleShops(cloudShops, prefix), prefix).map((shop) => {
     const vals = [];
     for (let i = 1; i <= daysInMonth; i++) {
       const dateKey = prefix + "-" + String(i).padStart(2, "0");
@@ -572,7 +659,7 @@ function renderMonthlyTable() {
   };
 
   body.innerHTML = rows.map((r) => {
-    const isKey = r.shop.key === true;
+    const isKey = isKeyShopIn(r.shop, monthlyMonth);
     const cells = r.vals.map((v) => `<td class="mt-day${v === null ? " mt-null" : ""}">${v === null ? "—" : fmt2(v, sfx)}</td>`).join("");
     // 环比：百分比指标用「百分点差」，体验分用普通差值
     let cmp = '<span class="mt-na">—</span>';
@@ -983,7 +1070,8 @@ function renderStdNotice() {
   const hasMonthData = !!(monthPrefix && monthlyLib(monthPrefix));
   const items = [];
   if (latest) {
-    cloudShops.forEach((shop) => {
+    visibleShops(cloudShops, monthPrefix).forEach((shop) => {
+      if (isPendingShop(shop)) return; // 12 月新店采集未开通
       const lows = [];
       THRESH_FIELDS.forEach((f) => {
         const std = t[f.key];
@@ -1124,7 +1212,8 @@ function renderGapNotice() {
     { key: "pureAgentRatio", label: "纯智能体占比" }
   ];
   const items = [];
-  cloudShops.forEach((shop) => {
+  visibleShops(cloudShops, (dates[0] || "").slice(0, 7)).forEach((shop) => {
+    if (isPendingShop(shop)) return; // 12 月新店采集未开通
     const gaps = [];
     dates.forEach((dt) => {
       fields.forEach((f) => {
@@ -1166,7 +1255,8 @@ function renderDownNotice() {
   ];
   const items = [];
   const thresh = downThreshold();
-  cloudShops.forEach((shop) => {
+  visibleShops(cloudShops, yKey.slice(0, 7)).forEach((shop) => {
+    if (isPendingShop(shop)) return; // 12 月新店采集未开通
     const downs = [];
     metrics.forEach((m) => {
       const sdY = cloudDays[yKey] && cloudDays[yKey].shopData && cloudDays[yKey].shopData[shop.id];
@@ -1321,7 +1411,8 @@ function renderRiskNotice() {
   const latest = cloudLatestDate;
   const items = [];
   if (latest) {
-    cloudShops.forEach((shop) => {
+    visibleShops(cloudShops, latest.slice(0, 7)).forEach((shop) => {
+      if (isPendingShop(shop)) return; // 12 月新店采集未开通
       const sd = cloudDays[latest] && cloudDays[latest].shopData && cloudDays[latest].shopData[shop.id];
       const v = metricVal(sd, "riskRate");
       if (v !== null && v > thresh) items.push({ name: shop.name, risk: v });
@@ -1429,7 +1520,7 @@ function viewOnDate(dateKey) {
     return;
   }
   currentViewDate = dateKey;
-  documents = buildDocuments(cloudShops, cloudDays, dateKey);
+  documents = buildDocuments(visibleShops(cloudShops, dateKey.slice(0, 7)), cloudDays, dateKey);
   groups = buildGroups(documents);
   updateMetricCards(documents);
   renderStdNotice();
@@ -1738,7 +1829,25 @@ function updateDetails(doc) {
     return { k, v, line: `${k.label} ${fmt(v, k.unit)}`, isCur: k === cur };
   }).sort((a, b) => (a.isCur ? -1 : 0) - (b.isCur ? -1 : 0));
   document.querySelector("#detailAdvice").innerHTML = ordered.map((a) => `<li class="${a.isCur ? "current-metric" : ""}">${a.isCur ? "★ " : ""}${a.line}</li>`).join("") +
-    `<li>风控率 ${fmt(m.risk, "%")}</li>`;
+    `<li>风控率 ${fmt(m.risk, "%")}</li>` + (function () {
+      // 生意参谋「询单转化」：没被卡片占位时补在末尾（2026-11-25）
+      const shown = new Set(ordered.map((a) => a.k.doc));
+      const extra = [];
+      if (m.inquire !== null && m.inquire !== undefined && !shown.has("inquire")) extra.push(`<li>询单人数 ${fmt(m.inquire, "人")}</li>`);
+      if (m.iconv !== null && m.iconv !== undefined && !shown.has("iconv")) extra.push(`<li>询单转化率 ${fmt(m.iconv, "%")} · 最终付款 ${fmt(m.inquiryFinal, "人")}</li>`);
+      /* 京东京麦：没被卡片占位时补一行 */
+      if (m.preRecv !== null && m.preRecv !== undefined && !shown.has("preRecv")) {
+        extra.push(`<li>售前接待 ${fmt(m.preRecv, "人")} · 24H下单 ${fmt(m.ord24h, "人")} · 评价 ${fmt(m.review, "条")}</li>`);
+      }
+      if (m.preRecvFront !== null && m.preRecvFront !== undefined && !shown.has("preRecvFront")) {
+        extra.push(`<li>前置售前接待 ${fmt(m.preRecvFront, "人")} · 前置24H下单 ${fmt(m.ord24hFront, "人")}</li>`);
+      }
+      /* 抖店飞鸽：前置 = 客服「暖暖1」 */
+      if (m.dydReview !== null && m.dydReview !== undefined && !shown.has("dydReview")) {
+        extra.push(`<li>前置评价数 ${fmt(m.dydReview, "条")} · 前置满意数 ${fmt(m.dydSatisfy, "条")}</li>`);
+      }
+      return extra.join("");
+    })();
   progress.style.width = `${25 + selectedIndex * (56 / Math.max(1, documents.length - 1))}%`;
   detailsContent.classList.remove("detail-refresh");
   void detailsContent.offsetWidth;
@@ -2213,8 +2322,10 @@ function bindEvents() {
   const syncBtn = document.querySelector("#syncBtn");
   if (syncBtn) syncBtn.addEventListener("click", openSyncModal);
 
-  // ===== 月度数据统计弹窗（探域自然月：销售额/采纳数/拦截数/采纳率/生成率/风控率等） =====
-  let monthlyMonth = null;
+  // 月度数据统计弹窗（探域自然月：销售额/采纳数/拦截数/采纳率/生成率/风控率等）
+  // ⚠ 变量名不能叫 monthlyMonth：会遮蔽模块级 monthlyYear/monthlyMonth（月度汇总视图用），
+  //    导致「上月/下月」按钮的 handler 读到 TDZ 里的 null，点了没反应（2026-12-01 修复）
+  let monthlyModalMonth = null;
   const fmtNum = (v) => (v === null || v === undefined || isNaN(v) ? "--" : "¥" + Number(v).toLocaleString("zh-CN"));
   const fmtInt = (v) => (v === null || v === undefined || isNaN(v) ? "--" : Math.round(v).toLocaleString("zh-CN"));
   const fmtPct = (v) => (v === null || v === undefined || isNaN(v) ? "--" : (Math.round(v * 100) / 100) + "%");
@@ -2238,15 +2349,15 @@ function bindEvents() {
       if (hint) hint.textContent = "提示：月度统计需在本机执行 tanyu-monthly-all.js 抓取探域数据后写入云端";
       return;
     }
-    if (!monthlyMonth || months.indexOf(monthlyMonth) < 0) monthlyMonth = months[0];
-    tabsEl.innerHTML = months.map((m) => `<button class="monthly-tab ${m === monthlyMonth ? "active" : ""}" data-month="${m}">${m}</button>`).join("");
-    const data = monthly[monthlyMonth] || {};
+    if (!monthlyModalMonth || months.indexOf(monthlyModalMonth) < 0) monthlyModalMonth = months[0];
+    tabsEl.innerHTML = months.map((m) => `<button class="monthly-tab ${m === monthlyModalMonth ? "active" : ""}" data-month="${m}">${m}</button>`).join("");
+    const data = monthly[monthlyModalMonth] || {};
     const libMap = {};
     cloudShops.forEach((s) => { libMap[s.id] = s.name; });
     const rows = Object.keys(data).map((id) => ({ id, name: libMap[id] || id, ...data[id] }));
     // 按店铺库顺序排序(重点店铺置顶, 与「月度汇总」视图一致, 不按销售额)
     const shopOrder = {};
-    shopsKeyFirst(cloudShops).forEach((s, i) => { shopOrder[s.id] = i; });
+    shopsKeyFirst(cloudShops, monthlyModalMonth).forEach((s, i) => { shopOrder[s.id] = i; });
     rows.sort((a, b) => (shopOrder[a.id] !== undefined ? shopOrder[a.id] : 999) - (shopOrder[b.id] !== undefined ? shopOrder[b.id] : 999));
     // 拼多多侧月度: 优先用同步抓取的 monthly[month].pdd (拼多多网站口径), 否则回退云端日数据月均
     // pdd = { replyRate: xls月均, expScore: 当月抓取值 }; 转化率用云端 conversionRate (探域/拼多多询单转化率同源)
@@ -2255,8 +2366,8 @@ function bindEvents() {
       { key: "threeMinReplyRate", label: "回复率" },
       { key: "experienceScore", label: "体验分" }
     ];
-    const monthPrefix = monthlyMonth + "-";
-    const dim = new Date(Number(monthlyMonth.slice(0, 4)), Number(monthlyMonth.slice(5, 7)), 0).getDate();
+    const monthPrefix = monthlyModalMonth + "-";
+    const dim = new Date(Number(monthlyModalMonth.slice(0, 4)), Number(monthlyModalMonth.slice(5, 7)), 0).getDate();
     rows.forEach((r) => {
       pddFields.forEach((f) => {
         const vals = [];
@@ -2292,13 +2403,13 @@ function bindEvents() {
           <div class="m-cell m-num${expCls}">${r.experienceScore === null || r.experienceScore === undefined ? "--" : r.experienceScore}</div>`;
       }).join("");
     }
-    if (hint) hint.textContent = `${monthlyMonth} · ${rows.length} 家店铺 · 探域采纳/生成/风控率=计数÷总事件数 · 纯智占比=探域整月接待方式 · 转化率/回复率/体验分=日数据月均`;
+    if (hint) hint.textContent = `${monthlyModalMonth} · ${rows.length} 家店铺 · 探域采纳/生成/风控率=计数÷总事件数 · 纯智占比=探域整月接待方式 · 转化率/回复率/体验分=日数据月均`;
   }
   if (monthlyModal) {
     monthlyModal.addEventListener("click", (e) => {
       if (e.target.closest("[data-monthly-modal-close]")) { closeMonthlyModal(); return; }
       const tab = e.target.closest("[data-month]");
-      if (tab) { monthlyMonth = tab.dataset.month; renderMonthlyModal(); }
+      if (tab) { monthlyModalMonth = tab.dataset.month; renderMonthlyModal(); }
     });
   }
   const monthlyBtn = document.querySelector("#monthlyBtn");
@@ -2405,17 +2516,23 @@ async function initDashboard() {
   try {
     const data = await fetchCloud();
     setCloudStatus("已同步 · " + (data.latestDate ? data.latestDate.slice(5) : "暂无"), "ok");
-    // 顶栏副标题 + 侧栏店铺规模：家数按云端库实时统计（原来硬编码「23 家」，与真实 20 家不符）
-    const n = (data.shops || []).length;
+    // 顶栏副标题 + 侧栏店铺规模：家数按云端库实时统计，且只算「当月在营」的店
+    // （2026-11-25：12 月有 15 家退店归档、11 家新店待开通，含归档数会误导）
+    const allShops = data.shops || [];
+    const visMonth = data.latestDate ? data.latestDate.slice(0, 7) : "";
+    const n = visibleShops(allShops, visMonth).length;
+    const archivedN = allShops.length - n;
     const subEl = document.querySelector("#pageSubtitle");
     if (subEl) {
       subEl.textContent = (n || "—") + " 店核心指标 · 异常提醒";
-      subEl.title = n ? "云端店铺库共 " + n + " 家（含已停更店铺）" : "店铺库为空";
+      subEl.title = n
+        ? "当月在营 " + n + " 家" + (archivedN ? " · 归档未显示 " + archivedN + " 家（云端库共 " + allShops.length + " 条）" : "（云端库共 " + allShops.length + " 条）")
+        : "店铺库为空";
     }
     const vaultText = document.querySelector("#vaultText");
     if (vaultText) vaultText.textContent = (n || "—") + " 家店铺 / 客服AI / 远山";
     const vaultRow = document.querySelector("#vaultRow");
-    if (vaultRow) vaultRow.title = (n || "—") + " 家拼多多店铺 · 客服AI";
+    if (vaultRow) vaultRow.title = (n || "—") + " 家在营店铺 · 客服AI";
     renderTimeline(); // 先渲染时间轴按钮
     viewOnDate(data.latestDate); // 加载最新数据日并联动仪表盘所有视图
     if (!documents.length) {

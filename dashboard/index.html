@@ -20,8 +20,8 @@
         document.documentElement.dataset.accent = ["emerald", "ocean", "iris", "amber", "sakura"].includes(accent) ? accent : "ocean";
       })();
     </script>
-    <link rel="stylesheet" href="styles.css?v=20260823k" />
-    <link rel="stylesheet" href="workbench.css?v=20260823k" />
+    <link rel="stylesheet" href="styles.css?v=20260825f" />
+    <link rel="stylesheet" href="workbench.css?v=20260825f" />
   </head>
   <body>
     <svg class="svg-sprite" aria-hidden="true">
@@ -255,9 +255,10 @@
 
         <section id="shopsView" class="workbench-view panel" hidden>
           <header class="workbench-head">
-            <div class="section-heading"><h2>店铺库</h2><span>店铺管理 · 数据录入（月度汇总见顶部导航）</span></div>
+            <div class="section-heading"><h2>店铺库</h2><span id="shopsCountLabel">店铺管理 · 数据录入（月度汇总见顶部导航）</span></div>
             <div class="workbench-toolbar">
               <input id="shopSearchInput" class="wb-search-input" placeholder="搜索店铺名称">
+              <button id="shopsRetiredToggle" class="pill-btn quiet" title="切换是否显示已退店（历史留档）">含已退店</button>
               <button id="addShopBtn" class="pill-btn primary">＋ 添加店铺</button>
               <button class="pill-btn ai-page-btn" data-ai-page="shops" title="检查哪家店缺数据、哪些指标没填">✦ AI 查缺</button>
             </div>
@@ -583,8 +584,9 @@
       </div>
     </div>
 
-    <script src="workbench.js?v=20260823k"></script>
-    <script src="weekly-review.js?v=20260823k"></script>
-    <script type="module" src="app.js?v=20260823k"></script>
+    <script src="workbench.js?v=20260825f"></script>
+    <script src="weekly-review.js?v=20260825f"></script>
+    <script src="xlsx-import.js?v=20260825f"></script>
+    <script type="module" src="app.js?v=20260825f"></script>
   </body>
 </html>

@@ -72,7 +72,14 @@
       '<circle class="spark-dot ' + cls + '" cx="' + lp[0] + '" cy="' + lp[1] + '" r="2.3"/></svg>';
   }
 
-  function isKeyShop(s) { return !!(s && s.key === true); }
+  // 重点店按月生效（2026-11-25 / 12-01 加 keyFrom）：[keyFrom, keyUntil] 区间内才算重点
+  function isKeyShop(s, ym) {
+    if (!(s && s.key === true)) { return false; }
+    if (!ym) { return true; }
+    if (s.keyFrom && ym < String(s.keyFrom).slice(0, 7)) { return false; }
+    if (s.keyUntil && ym > String(s.keyUntil).slice(0, 7)) { return false; }
+    return true;
+  }
   function num(v) {
     if (v === undefined || v === null || v === "") { return null; }
     var n = parseFloat(v);
@@ -288,8 +295,17 @@
     var dayKeys = Object.keys(ctx.days || {}).filter(function (k) {
       return /^\d{4}-\d{2}-\d{2}$/.test(k) && (!start || k >= start) && (!end || k <= end);
     }).sort();
-    var keyShops = (ctx.shops || []).filter(isKeyShop);
-    if (!keyShops.length) { keyShops = (ctx.shops || []).slice(); }
+    // 12 月店铺调整（2026-11-25）：退店店从 retiredFrom 起不参与周报；新店 activeFrom 之前不出现
+    var visShops = (ctx.shops || []).filter(function (s) {
+      if (!s) { return false; }
+      var ref = (end || start || "").slice(0, 7);
+      if (!ref) { return true; }
+      if (s.retired === true && ref >= String(s.retiredFrom || "2026-12-01").slice(0, 7)) { return false; }
+      if (s.activeFrom && ref < String(s.activeFrom).slice(0, 7)) { return false; }
+      return true;
+    });
+    var keyShops = visShops.filter(function (s) { return isKeyShop(s, (end || start || "").slice(0, 7)); });
+    if (!keyShops.length) { keyShops = visShops.slice(); }
 
     var series = {};
     keyShops.forEach(function (s) {

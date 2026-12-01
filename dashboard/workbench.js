@@ -75,6 +75,7 @@
   var currentDateKey = null;
   var calYear = null, calMonth = null;
   var showClosed = false;
+  var showRetiredShops = false; // 店铺库默认只显示当月在营；true 时并入已退店（历史留档）
   var shopsTab = "roster";
   var selectedShopId = null;
   var shopsSearchQuery = "";
@@ -150,6 +151,39 @@
       if (persist) { wbSave(false); }
     }
   }
+
+  /* 12 月店铺调整（2026-11-25）：与 app.js 的 shopVisibleIn 保持同一口径
+     · retired=true → 从 retiredFrom 那个月起隐藏（更早月份仍显示，日报/月报要回溯）
+     · activeFrom   → 该月之前不显示
+     ym 缺省 = 当前工作台数据日所在月 */
+  function wbShopVisible(shop, ym) {
+    if (!shop) { return true; }
+    var month = ym || (lastReportKey() || todayKey()).slice(0, 7);
+    if (shop.retired === true) {
+      var from = String(shop.retiredFrom || "2026-12-01").slice(0, 7);
+      if (month && month >= from) { return false; }
+    }
+    if (shop.activeFrom) {
+      var from2 = String(shop.activeFrom).slice(0, 7);
+      if (month && month < from2) { return false; }
+    }
+    return true;
+  }
+  function wbVisibleShops(list, ym) {
+    return (list || []).filter(function (s) { return wbShopVisible(s, ym); });
+  }
+  /* 重点店标记按月生效（2026-11-25 起，2026-12-01 加 keyFrom，与 app.js isKeyShopIn 同口径）：
+     key===true 且落在 [keyFrom, keyUntil] 区间内才算该月重点 */
+  function wbKeyShopIn(shop, ym) {
+    if (!shop || shop.key !== true) { return false; }
+    var month = ym || (lastReportKey() || todayKey()).slice(0, 7);
+    if (!month) { return true; }
+    if (shop.keyFrom && month < String(shop.keyFrom).slice(0, 7)) { return false; }
+    if (shop.keyUntil && month > String(shop.keyUntil).slice(0, 7)) { return false; }
+    return true;
+  }
+  function wbRetiredShop(shop) { return !!(shop && shop.retired === true); }
+  function wbPendingShop(shop) { return !!(shop && shop.pending === true); }
 
   function dayData(key) {
     if (!state.days[key]) { state.days[key] = { tasks: {}, metrics: {}, difficulty: "", shopData: {} }; }
@@ -533,11 +567,11 @@
     var day = state.days[key];
     var draft = reportDraft()[key] || {};
     var shopRows = "";
-    var shops = shopLibrary.slice().sort(function (a, b) {
-      var ka = a && a.key === true ? 1 : 0;
-      var kb = b && b.key === true ? 1 : 0;
+    var shops = wbVisibleShops(shopLibrary, key.slice(0, 7)).slice().sort(function (a, b) {
+      var ka = shopKey(a, key.slice(0, 7)) ? 1 : 0;
+      var kb = shopKey(b, key.slice(0, 7)) ? 1 : 0;
       return kb - ka;
-    }).filter(shopKey);
+    }).filter(function (s) { return shopKey(s, key.slice(0, 7)); });
     var metrics4 = [
       { key: "adoptionRate", label: "采纳率" },
       { key: "generationRate", label: "生成率" },
@@ -557,7 +591,7 @@
         var pv = shopMetricVal(prevKey, shop.id, m.key);
         return '<td>' + pct(v) + ' ' + deltaText(pv, v) + '</td>';
       }).join("");
-      shopRows += '<tr><td>' + esc(shop.name) + (shop.key === true ? ' <span class="shop-key-badge">重点</span>' : '') + '</td>' + cells + '</tr>';
+      shopRows += '<tr><td>' + esc(shop.name) + (shopKey(shop, key.slice(0, 7)) ? ' <span class="shop-key-badge">重点</span>' : '') + '</td>' + cells + '</tr>';
     });
     var tableHtml =
       '<div class="wb-report-card">' +
@@ -678,11 +712,11 @@
     var lines = [];
     lines.push("【" + key + " 日报】");
     lines.push("一、重点店铺核心指标");
-    var shops = shopLibrary.slice().sort(function (a, b) {
-      var ka = a && a.key === true ? 1 : 0;
-      var kb = b && b.key === true ? 1 : 0;
+    var shops = wbVisibleShops(shopLibrary, key.slice(0, 7)).slice().sort(function (a, b) {
+      var ka = shopKey(a, key.slice(0, 7)) ? 1 : 0;
+      var kb = shopKey(b, key.slice(0, 7)) ? 1 : 0;
       return kb - ka;
-    }).filter(shopKey);
+    }).filter(function (s) { return shopKey(s, key.slice(0, 7)); });
     var metrics4 = [
       { key: "adoptionRate", label: "采纳率" },
       { key: "generationRate", label: "生成率" },
@@ -720,11 +754,11 @@
   function exportCsv() {
     var key = lastReportKey();
     var rows = [["店铺", "采纳率%", "生成率%", "风控率%", "转化率%", "纯智能体占比%"]];
-    shopLibrary.slice().sort(function (a, b) {
-      var ka = a && a.key === true ? 1 : 0;
-      var kb = b && b.key === true ? 1 : 0;
+    wbVisibleShops(shopLibrary, key.slice(0, 7)).slice().sort(function (a, b) {
+      var ka = shopKey(a, key.slice(0, 7)) ? 1 : 0;
+      var kb = shopKey(b, key.slice(0, 7)) ? 1 : 0;
       return kb - ka;
-    }).filter(shopKey).forEach(function (shop) {
+    }).filter(function (s) { return shopKey(s, key.slice(0, 7)); }).forEach(function (shop) {
       rows.push([
         shop.name,
         shopMetricVal(key, shop.id, "adoptionRate") === null ? "" : shopMetricVal(key, shop.id, "adoptionRate"),
@@ -808,7 +842,7 @@
     var key = lastReportKey();
     var day = state.days[key] || {};
     var draft = (reportDraft() || {})[key] || {};
-    var shops = (shopLibrary || []).filter(shopKey);
+    var shops = wbVisibleShops(shopLibrary, key.slice(0, 7)).filter(function (s) { return shopKey(s, key.slice(0, 7)); });
     var metrics4 = [
       { key: "adoptionRate", label: "采纳率" },
       { key: "generationRate", label: "生成率" },
@@ -926,12 +960,34 @@
   }
 
   /* ---------- 店铺库视图 ---------- */
-  function shopKey(shop) { return shop && shop.key === true; }
+  function shopKey(shop, ym) { return wbKeyShopIn(shop, ym); }
 
   function renderRoster() {
     var view = $id("shopRosterView");
     if (!view) { return; }
-    var shops = shopLibrary.slice().sort(function (a, b) { return (shopKey(b) ? 1 : 0) - (shopKey(a) ? 1 : 0); });
+    // 默认只显示「当月在营」的店（2026-12-01：切到 12 月就该是 12 月负责的 20 家）
+    // 「含已退店」开关打开时才把历史退店店一并列出（沉底 + 角标，只供查历史）
+    var month = (currentDateKey || todayKey()).slice(0, 7);
+    var inBiz = wbVisibleShops(shopLibrary, month);
+    var retiredAll = shopLibrary.filter(wbRetiredShop);
+    var base = showRetiredShops ? shopLibrary.slice() : inBiz.slice();
+    var shops = base.sort(function (a, b) {
+      var ra = wbRetiredShop(a) ? 1 : 0, rb = wbRetiredShop(b) ? 1 : 0;
+      if (ra !== rb) { return ra - rb; }
+      return (shopKey(b, month) ? 1 : 0) - (shopKey(a, month) ? 1 : 0);
+    });
+    // 头部计数 + 开关文案
+    var label = $id("shopsCountLabel");
+    if (label) {
+      label.textContent = month + " 在营 " + inBiz.length + " 家" +
+        (retiredAll.length ? (showRetiredShops ? " · 含已退店 " + retiredAll.length + " 家" : " · 已退店 " + retiredAll.length + " 家已隐藏") : "") +
+        " · 数据录入（月度汇总见顶部导航）";
+    }
+    var toggle = $id("shopsRetiredToggle");
+    if (toggle) {
+      toggle.textContent = showRetiredShops ? "只看当月在营" : "含已退店 " + retiredAll.length;
+      toggle.classList.toggle("active", !!showRetiredShops);
+    }
     var shown = shops;
     if (shopsSearchQuery) {
       var q = shopsSearchQuery.toLowerCase();
@@ -943,14 +999,19 @@
     }
     var key = currentDateKey || todayKey();
     view.innerHTML = '<div class="shop-card-grid">' + shown.map(function (shop) {
-      var isKey = shopKey(shop);
-      return '<div class="shop-card' + (isKey ? " key-shop" : "") + '" data-shop-id="' + esc(shop.id) + '">' +
+      var isKey = shopKey(shop, month);
+      var isRetired = wbRetiredShop(shop);
+      var isPending = wbPendingShop(shop);
+      var badge = isRetired
+        ? '<span class="shop-state-badge retired">已退店' + (shop.retiredFrom ? " · " + esc(String(shop.retiredFrom).slice(0, 7)) : "") + '</span>'
+        : (isPending ? '<span class="shop-state-badge pending">采集待开通</span>' : '');
+      return '<div class="shop-card' + (isKey ? " key-shop" : "") + (isRetired ? " retired-shop" : "") + '" data-shop-id="' + esc(shop.id) + '">' +
         '<div class="shop-card-head"><span class="wb-shop-name">' + esc(shop.name) + '</span>' +
-        '<button class="shop-key-toggle' + (isKey ? " on" : "") + '" data-action="toggle-key" title="点击切换是否为重点店铺">' +
-        (isKey ? "★ 重点" : "☆ 重点") + '</button></div>' +
-        '<div class="shop-card-meta"><span>负责人：' + esc(shop.owner || "—") + '</span></div>' +
+        (isRetired ? '' : '<button class="shop-key-toggle' + (isKey ? " on" : "") + '" data-action="toggle-key" title="点击切换是否为重点店铺">' +
+        (isKey ? "★ 重点" : "☆ 重点") + '</button>') + '</div>' +
+        '<div class="shop-card-meta"><span>负责人：' + esc(shop.owner || "—") + '</span>' + badge + '</div>' +
         '<div class="shop-card-actions">' +
-        '<button class="pill-btn quiet sync-shop-btn" data-action="sync-shop" title="单独同步该店铺的探域数据(最近3天)">同步 ↻</button>' +
+        (isRetired ? '' : '<button class="pill-btn quiet sync-shop-btn" data-action="sync-shop" title="单独同步该店铺的探域数据(最近3天)">同步 ↻</button>') +
         '<button class="pill-btn quiet" data-action="edit-shop">编辑</button>' +
         '<button class="pill-btn quiet" data-action="daily-shop">昨日数据</button>' +
         '<button class="pill-btn quiet" data-action="remove-shop">移除</button>' +
@@ -965,17 +1026,18 @@
     var defaultKey = yesterdayKeyOf(todayKey());
     var key = /^\d{4}-\d{2}-\d{2}$/.test(shopsDailyDate) ? shopsDailyDate : defaultKey;
     var shop = null;
+    var dailyLib = wbVisibleShops(shopLibrary, key.slice(0, 7));
     if (selectedShopId) {
-      shop = shopLibrary.filter(function (s) { return s.id === selectedShopId; })[0] || null;
+      shop = dailyLib.filter(function (s) { return s.id === selectedShopId; })[0] || null;
     }
-    if (!shop) { shop = shopLibrary[0] || null; }
+    if (!shop) { shop = dailyLib[0] || null; }
     if (!shop) { view.innerHTML = '<div class="wb-empty-hint">暂无店铺</div>'; return; }
     selectedShopId = shop.id;
     // 只读访问, 不在打开时创建空天数记录(避免点一下历史日期就多出一条脏 day)
     var curDay = state.days[key];
     var sd = (curDay && curDay.shopData && curDay.shopData[shop.id]) || {};
     var sel = '<select class="pill-btn quiet" id="shopDailySelect" style="background:var(--panel-2);border:1px solid var(--line);color:var(--text);padding:6px 10px;border-radius:9px;font-size:12px">' +
-      shopLibrary.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === shop.id ? " selected" : "") + '>' + esc(s.name) + '</option>'; }).join("") +
+      dailyLib.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === shop.id ? " selected" : "") + '>' + esc(s.name) + '</option>'; }).join("") +
       '</select>';
     var dateEl = '<input type="date" id="shopDailyDate" class="wb-date-input" value="' + key + '" max="' + todayKey() + '">';
     var rows = SHOP_METRICS.map(function (m) {
@@ -1198,19 +1260,20 @@
     if (!wbReady) { return; }
     renderSummarySeg();
     var dates = summaryRangeDates();
+    var sumLib = wbVisibleShops(shopLibrary, (dates[dates.length - 1] || "").slice(0, 7));
     if (!sumShopId) {
-      var keyed = shopLibrary.filter(shopKey);
-      sumShopId = (keyed[0] || shopLibrary[0] || { id: null }).id;
+      var keyed = sumLib.filter(shopKey);
+      sumShopId = (keyed[0] || sumLib[0] || { id: null }).id;
     }
-    var shop = shopLibrary.filter(function (s) { return s.id === sumShopId; })[0] || shopLibrary[0] || null;
+    var shop = sumLib.filter(function (s) { return s.id === sumShopId; })[0] || sumLib[0] || null;
     if (!shop) { $id("sumShopList").innerHTML = '<div class="wb-empty-hint">暂无店铺</div>'; return; }
     sumShopId = shop.id;
 
     // 店铺列表
     var countEl = $id("sumShopCount");
-    if (countEl) { countEl.textContent = shopLibrary.length + " 家"; }
+    if (countEl) { countEl.textContent = sumLib.length + " 家"; }
     var list = $id("sumShopList");
-    list.innerHTML = shopLibrary.slice().sort(function (a, b) { return (shopKey(b) ? 1 : 0) - (shopKey(a) ? 1 : 0); }).map(function (s) {
+    list.innerHTML = sumLib.slice().sort(function (a, b) { return (shopKey(b) ? 1 : 0) - (shopKey(a) ? 1 : 0); }).map(function (s) {
       return '<button type="button" class="sum-shop-item' + (s.id === shop.id ? " active" : "") + (shopKey(s) ? " key" : "") + '" data-sum-shop="' + esc(s.id) + '">' +
         '<span class="sum-shop-name">' + esc(s.name) + '</span>' +
         (shopKey(s) ? '<span class="shop-key-badge">重点</span>' : '') +
@@ -1432,6 +1495,13 @@
     }
     var addBtn = $id("addShopBtn");
     if (addBtn) { addBtn.onclick = shopModalOpen; }
+    var retiredToggle = $id("shopsRetiredToggle");
+    if (retiredToggle) {
+      retiredToggle.onclick = function () {
+        showRetiredShops = !showRetiredShops;
+        renderRoster();
+      };
+    }
     var shopModalConfirm = $id("shopModalConfirm");
     if (shopModalConfirm) {
       shopModalConfirm.onclick = function () {
@@ -1502,6 +1572,8 @@
         var action = btn.dataset.action;
         if (action === "toggle-key" && shop) {
           shop.key = shop.key === true ? false : true;
+          if (shop.key) { delete shop.keyUntil; } // 重新点亮 = 长期有效，清掉过期日期
+          delete shop._unkey;
           wbSave(true);
           renderRoster();
         } else if (action === "edit-shop" && shop) {
@@ -2419,7 +2491,7 @@
 
   // 把工作台数据压成紧凑文本快照，作为 system 上下文
   function aiContextText() {
-    var shops = shopLibrary || [];
+    var shops = wbVisibleShops(shopLibrary);
     var allD = state.days || {};
     var keys = Object.keys(allD).filter(function (k) { return /^\d{4}-\d{2}-\d{2}$/.test(k); }).sort();
     var recent = keys.slice(-7);
@@ -2481,7 +2553,7 @@
     var days = Object.keys(state.days || {}).filter(function (k) { return k.indexOf(ym) === 0; }).sort();
     var out = ["【当前页面：月度汇总 · " + ym + "（已同步 " + days.length + " 天）】",
       "店铺|消息数|生成数|采纳数|风控数|采纳率%|生成率%|风控率%|纯智日均%|3分钟日均%"];
-    (shopLibrary || []).forEach(function (s) {
+    wbVisibleShops(shopLibrary).forEach(function (s) {
       var a = 0, g = 0, ad = 0, rk = 0, pure = [], tm = [];
       days.forEach(function (k) {
         var d = (state.days[k] && state.days[k].shopData && state.days[k].shopData[s.id]) || {};
@@ -2509,7 +2581,7 @@
     var out = ["【当前页面：今日工作台 · " + k + "】",
       "店铺|消息数|生成数|采纳数|风控数|采纳率%|生成率%|纯智%|3分钟%|体验分"];
     var miss = [];
-    (shopLibrary || []).forEach(function (s) {
+    wbVisibleShops(shopLibrary).forEach(function (s) {
       var d = sd[s.id];
       if (!d || (d.agenticMsgCount === undefined && d.adoptionRate === undefined)) { miss.push(String(s.name || s.id)); return; }
       out.push([String(s.name || s.id) + (s.key ? "★" : ""),
@@ -2530,7 +2602,7 @@
     var tk = todayKey(), ym = tk.slice(0, 7), todayD = Number(tk.slice(8, 10)) || 1;
     var out = ["【当前页面：店铺库 · " + ym + " 数据完整度（1~" + todayD + " 号）】",
       "店铺|负责|重点|有数据天数|缺席日期（前3个）"];
-    (shopLibrary || []).forEach(function (s) {
+    wbVisibleShops(shopLibrary).forEach(function (s) {
       var have = 0, gaps = [];
       for (var d = 1; d <= todayD; d++) {
         var k = ym + "-" + (d < 10 ? "0" : "") + d;
@@ -3397,7 +3469,7 @@
     if (!aiMsgs.length) {
       var pn = aiPage && AI_PAGE[aiPage] ? AI_PAGE[aiPage].name : "";
       box.innerHTML = '<div class="ai-empty">' +
-        "<p>已接入工作台数据（" + (shopLibrary || []).length + " 家店 · 近 7 天指标 · 达标线）。</p>" +
+        "<p>已接入工作台数据（" + wbVisibleShops(shopLibrary).length + " 家店 · 近 7 天指标 · 达标线）。</p>" +
         "<p>也能直接操作「商品分组」：查分组、查在售未绑、按建议批量绑定（绑定前会生成确认卡片，你点确认才执行）。</p>" +
         (pn ? "<p>当前带上「" + esc(pn) + "」这一页的数据。</p>" : "") +
         "<p>也可以在各页面点右上角 <b>✦ AI</b>，自动带上那一页的数据提问。</p>" +

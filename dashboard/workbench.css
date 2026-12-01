@@ -279,6 +279,16 @@ html, body { overflow-x: hidden; }
 .shop-mini-metric { font-size: 11px; color: var(--text); background: var(--panel); border-radius: 8px; padding: 4px 8px; }
 .shop-mini-metric b { color: var(--accent-300); font-weight: 500; }
 .shop-card-actions { display: flex; gap: 6px; margin-top: 2px; }
+/* 12 月店铺调整（2026-11-25）：已退店归档 / 新店采集待开通 */
+.shop-card.retired-shop { opacity: .62; border-style: dashed; }
+.shop-card.retired-shop .wb-shop-name { color: var(--muted); }
+.shop-state-badge {
+  font-size: 10px; line-height: 1; border-radius: 6px; padding: 3px 6px;
+  border: 1px solid var(--line); color: var(--muted); background: var(--panel);
+  white-space: nowrap; margin-left: auto;
+}
+.shop-state-badge.retired { border-color: rgba(255, 150, 90, .45); color: #ffa266; }
+.shop-state-badge.pending { border-color: rgba(90, 180, 255, .45); color: #6fc0ff; }
 .shop-input-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .shop-input-row label { font-size: 12px; color: var(--muted); width: 150px; flex-shrink: 0; }
 .shop-input-row input {
@@ -1509,6 +1519,9 @@ html[data-theme-resolved="light"] .rk-sum i.is-bad { color: #c0303a; }
   box-shadow: 0 18px 40px rgba(0, 0, 0, .34);
   font: 400 12px/1.2 var(--font);
   color: var(--text);
+  max-height: min(560px, calc(100vh - 40px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .mc-picker-head {
   padding: 6px 8px 7px;
