@@ -154,6 +154,27 @@ function shopVisibleIn(shop, ym) {
 function visibleShops(list, ym) {
   return (list || []).filter((s) => shopVisibleIn(s, ym));
 }
+/* 非拼多多店铺分类（2026-12-01）
+   12 月起天猫 2 家、京东 2 家、抖音 1 家并入运营，但它们走的是
+   询单 / 接待 / 评价口径，没有探域的采纳、生成、纯智、3 分钟回复。
+   塞进 3D 舞台只会多出一排空壳卡，因此统一排除在
+   主舞台 / 指标卡 / 排行 / 缺数据告警 / 月度表之外，
+   单独由「多平台」视图（multi-platform.js）承载。 */
+function isMultiShop(shop) {
+  if (!shop) return false;
+  if (shop.jdm === true || shop.dyd === true) return true;
+  if (shop.source === "jdm" || shop.source === "dyd" || shop.source === "sycm" || shop.source === "qianniu") return true;
+  const p = String(shop.platform || "");
+  return p === "天猫" || p === "淘宝" || p === "京东" || p === "抖音";
+}
+/* 拼多多（驾驶舱主舞台口径） */
+function pddShops(list, ym) {
+  return visibleShops(list, ym).filter((s) => !isMultiShop(s));
+}
+/* 多平台（天猫/京东/抖音） */
+function multiShops(list, ym) {
+  return visibleShops(list, ym).filter((s) => isMultiShop(s));
+}
 /* 重点店标记按月生效（2026-11-25 起，2026-12-01 加 keyFrom）：
    · key===true 且落在 [keyFrom, keyUntil] 区间内才算该月重点
    · 退店的重点店保留 key，只加 keyUntil → 历史月份仍是重点，退店月起自动失效
@@ -303,7 +324,7 @@ function buildGroups(docs) {
   ];
   const missItems = []; // { name, days: [day] }
   const todayKey = todayKeyStr();
-  visibleShops(cloudShops, monthPrefix).forEach((shop) => {
+  pddShops(cloudShops, monthPrefix).forEach((shop) => {
     if (shop.jdm === true || shop.source === "jdm") return; // 京东店不参与探域「缺数据」统计
     if (shop.dyd === true || shop.source === "dyd") return; // 抖音店不参与探域「缺数据」统计
     if (isPendingShop(shop)) return; // 12 月新店采集未开通
@@ -336,7 +357,7 @@ function buildGroups(docs) {
     { key: "pureAgentRatio", label: "纯智能体" }
   ];
   const dropItems = [];
-  visibleShops(cloudShops, yKey.slice(0, 7)).forEach((shop) => {
+  pddShops(cloudShops, yKey.slice(0, 7)).forEach((shop) => {
     if (shop.jdm === true || shop.source === "jdm") return; // 京东店不参与探域「下降」统计
     if (shop.dyd === true || shop.source === "dyd") return; // 抖音店不参与探域「下降」统计
     if (isPendingShop(shop)) return; // 12 月新店采集未开通
@@ -632,7 +653,7 @@ function renderMonthlyTable() {
   head.innerHTML = headHtml;
 
   // 第一遍：收集每日值与月均
-  const rows = shopsKeyFirst(visibleShops(cloudShops, prefix), prefix).map((shop) => {
+  const rows = shopsKeyFirst(pddShops(cloudShops, prefix), prefix).map((shop) => {
     const vals = [];
     for (let i = 1; i <= daysInMonth; i++) {
       const dateKey = prefix + "-" + String(i).padStart(2, "0");
@@ -697,6 +718,7 @@ function setDashboardMode(mode) {
     today: document.querySelector("#todayView"),
     report: document.querySelector("#reportView"),
     weekly: document.querySelector("#weeklyView"),
+    multi: document.querySelector("#multiView"),
     shops: document.querySelector("#shopsView"),
     summary: document.querySelector("#summaryView"),
     groups: document.querySelector("#groupsView"),
@@ -722,6 +744,7 @@ function setDashboardMode(mode) {
     if (mode === "today" && typeof window.wbRenderToday === "function") window.wbRenderToday();
     else if (mode === "report" && typeof window.wbRenderReport === "function") window.wbRenderReport();
     else if (mode === "weekly" && typeof window.wbRenderWeekly === "function") window.wbRenderWeekly();
+    else if (mode === "multi" && typeof window.wbRenderMulti === "function") window.wbRenderMulti();
     else if (mode === "shops" && typeof window.wbRenderShops === "function") window.wbRenderShops();
     else if (mode === "summary" && typeof window.wbRenderSummary === "function") window.wbRenderSummary();
     else if (mode === "groups" && typeof window.wbRenderGroups === "function") window.wbRenderGroups();
@@ -1070,7 +1093,7 @@ function renderStdNotice() {
   const hasMonthData = !!(monthPrefix && monthlyLib(monthPrefix));
   const items = [];
   if (latest) {
-    visibleShops(cloudShops, monthPrefix).forEach((shop) => {
+    pddShops(cloudShops, monthPrefix).forEach((shop) => {
       if (isPendingShop(shop)) return; // 12 月新店采集未开通
       const lows = [];
       THRESH_FIELDS.forEach((f) => {
@@ -1212,7 +1235,7 @@ function renderGapNotice() {
     { key: "pureAgentRatio", label: "纯智能体占比" }
   ];
   const items = [];
-  visibleShops(cloudShops, (dates[0] || "").slice(0, 7)).forEach((shop) => {
+  pddShops(cloudShops, (dates[0] || "").slice(0, 7)).forEach((shop) => {
     if (isPendingShop(shop)) return; // 12 月新店采集未开通
     const gaps = [];
     dates.forEach((dt) => {
@@ -1255,7 +1278,7 @@ function renderDownNotice() {
   ];
   const items = [];
   const thresh = downThreshold();
-  visibleShops(cloudShops, yKey.slice(0, 7)).forEach((shop) => {
+  pddShops(cloudShops, yKey.slice(0, 7)).forEach((shop) => {
     if (isPendingShop(shop)) return; // 12 月新店采集未开通
     const downs = [];
     metrics.forEach((m) => {
@@ -1411,7 +1434,7 @@ function renderRiskNotice() {
   const latest = cloudLatestDate;
   const items = [];
   if (latest) {
-    visibleShops(cloudShops, latest.slice(0, 7)).forEach((shop) => {
+    pddShops(cloudShops, latest.slice(0, 7)).forEach((shop) => {
       if (isPendingShop(shop)) return; // 12 月新店采集未开通
       const sd = cloudDays[latest] && cloudDays[latest].shopData && cloudDays[latest].shopData[shop.id];
       const v = metricVal(sd, "riskRate");
@@ -1520,7 +1543,7 @@ function viewOnDate(dateKey) {
     return;
   }
   currentViewDate = dateKey;
-  documents = buildDocuments(visibleShops(cloudShops, dateKey.slice(0, 7)), cloudDays, dateKey);
+  documents = buildDocuments(pddShops(cloudShops, dateKey.slice(0, 7)), cloudDays, dateKey);
   groups = buildGroups(documents);
   updateMetricCards(documents);
   renderStdNotice();
@@ -2518,21 +2541,24 @@ async function initDashboard() {
     setCloudStatus("已同步 · " + (data.latestDate ? data.latestDate.slice(5) : "暂无"), "ok");
     // 顶栏副标题 + 侧栏店铺规模：家数按云端库实时统计，且只算「当月在营」的店
     // （2026-11-25：12 月有 15 家退店归档、11 家新店待开通，含归档数会误导）
+    // （2026-12-01：天猫/京东/抖音并入后，主舞台口径只数拼多多，多平台单列）
     const allShops = data.shops || [];
     const visMonth = data.latestDate ? data.latestDate.slice(0, 7) : "";
-    const n = visibleShops(allShops, visMonth).length;
-    const archivedN = allShops.length - n;
+    const n = pddShops(allShops, visMonth).length;
+    const nMulti = multiShops(allShops, visMonth).length;
+    const archivedN = allShops.length - n - nMulti;
     const subEl = document.querySelector("#pageSubtitle");
     if (subEl) {
-      subEl.textContent = (n || "—") + " 店核心指标 · 异常提醒";
+      subEl.textContent = (n || "—") + " 店核心指标" + (nMulti ? " + " + nMulti + " 店多平台" : "") + " · 异常提醒";
       subEl.title = n
-        ? "当月在营 " + n + " 家" + (archivedN ? " · 归档未显示 " + archivedN + " 家（云端库共 " + allShops.length + " 条）" : "（云端库共 " + allShops.length + " 条）")
+        ? "拼多多在营 " + n + " 家" + (nMulti ? " · 多平台在营 " + nMulti + " 家（天猫/京东/抖音）" : "") +
+          (archivedN ? " · 归档未显示 " + archivedN + " 家（云端库共 " + allShops.length + " 条）" : "（云端库共 " + allShops.length + " 条）")
         : "店铺库为空";
     }
     const vaultText = document.querySelector("#vaultText");
-    if (vaultText) vaultText.textContent = (n || "—") + " 家店铺 / 客服AI / 远山";
+    if (vaultText) vaultText.textContent = (n || "—") + " 家店铺" + (nMulti ? " + " + nMulti + " 多平台" : "") + " / 客服AI / 远山";
     const vaultRow = document.querySelector("#vaultRow");
-    if (vaultRow) vaultRow.title = (n || "—") + " 家在营店铺 · 客服AI";
+    if (vaultRow) vaultRow.title = (n || "—") + " 家拼多多在营店铺" + (nMulti ? " · " + nMulti + " 家多平台" : "") + " · 客服AI";
     renderTimeline(); // 先渲染时间轴按钮
     viewOnDate(data.latestDate); // 加载最新数据日并联动仪表盘所有视图
     if (!documents.length) {

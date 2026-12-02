@@ -20,8 +20,9 @@
         document.documentElement.dataset.accent = ["emerald", "ocean", "iris", "amber", "sakura"].includes(accent) ? accent : "ocean";
       })();
     </script>
-    <link rel="stylesheet" href="styles.css?v=20260825f" />
-    <link rel="stylesheet" href="workbench.css?v=20260825f" />
+    <link rel="stylesheet" href="styles.css?v=20260825h" />
+    <link rel="stylesheet" href="workbench.css?v=20260825h" />
+    <link rel="stylesheet" href="multi-platform.css?v=20260825h" />
   </head>
   <body>
     <svg class="svg-sprite" aria-hidden="true">
@@ -52,6 +53,7 @@
         <div class="brand"><strong>远山</strong><span>Yuanshan OS</span></div>
         <nav class="primary-nav" aria-label="主导航">
           <button class="nav-item active" data-view="dashboard"><span class="live-dot"></span><svg><use href="#i-book"/></svg><span>数据驾驶舱</span><svg class="nav-arrow"><use href="#i-chevron"/></svg></button>
+          <button class="nav-item" data-view="multi" title="天猫 / 京东 / 抖音 · 询单、接待、评价"><svg><use href="#i-link"/></svg><span>多平台</span></button>
           <button class="nav-item" data-view="monthly"><svg><use href="#i-calendar"/></svg><span>月度汇总</span></button>
           <button class="nav-item" data-view="today" title="今日任务/排班/数据录入"><svg><use href="#i-grid"/></svg><span>今日工作台</span></button>
           <button class="nav-item" data-view="report" title="日报生成/复制下载图片"><svg><use href="#i-list"/></svg><span>日报表格</span></button>
@@ -251,6 +253,28 @@
             </div>
           </header>
           <div id="weeklyContent" class="report-content"></div>
+        </section>
+
+        <section id="multiView" class="workbench-view panel" hidden>
+          <header class="workbench-head">
+            <div class="section-heading"><h2>多平台</h2><span id="mpRangeLabel" class="report-date-badge"></span></div>
+            <div class="workbench-toolbar">
+              <input type="date" id="mpStart" class="wb-date-input" aria-label="开始日期">
+              <span class="wk-toolbar-sep">至</span>
+              <input type="date" id="mpEnd" class="wb-date-input" aria-label="结束日期">
+              <button class="pill-btn quiet" data-mp-quick="today">当日</button>
+              <button class="pill-btn quiet" data-mp-quick="7d">近7天</button>
+              <button class="pill-btn quiet" data-mp-quick="month">本月</button>
+              <span class="wk-toolbar-sep"></span>
+              <button class="pill-btn active" data-mp-cal="range" title="区间内每日数值求和，比率类按分子分母加权">区间合计</button>
+              <button class="pill-btn" data-mp-cal="day" title="区间合计 ÷ 有数据天数">日均</button>
+              <button id="mpExportBtn" class="pill-btn quiet">导出CSV</button>
+              <button id="mpSyncBtn" class="pill-btn primary" title="依次采集天猫/京东/抖音并写入云端（需本机服务）">同步多平台</button>
+            </div>
+          </header>
+          <div id="mpKpis" class="mp-kpis"></div>
+          <div id="mpBody" class="mp-body"></div>
+          <p class="mp-foot">口径：天猫取生意参谋「询单到付款」汇总值（延迟列，T+2 回填）· 前置 = 客服「思思」；京东取京麦每日数据店铺总值 · 前置 = 「暖暖」；抖音取飞鸽「有效评价/有效好评」· 前置 = 「暖暖1」。数据由 multi-sync-cloud.cjs 写入云端 days。</p>
         </section>
 
         <section id="shopsView" class="workbench-view panel" hidden>
@@ -584,9 +608,10 @@
       </div>
     </div>
 
-    <script src="workbench.js?v=20260825f"></script>
-    <script src="weekly-review.js?v=20260825f"></script>
-    <script src="xlsx-import.js?v=20260825f"></script>
-    <script type="module" src="app.js?v=20260825f"></script>
+    <script src="workbench.js?v=20260825h"></script>
+    <script src="weekly-review.js?v=20260825h"></script>
+    <script src="multi-platform.js?v=20260825h"></script>
+    <script src="xlsx-import.js?v=20260825h"></script>
+    <script type="module" src="app.js?v=20260825h"></script>
   </body>
 </html>
