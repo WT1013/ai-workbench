@@ -20,9 +20,9 @@
         document.documentElement.dataset.accent = ["emerald", "ocean", "iris", "amber", "sakura"].includes(accent) ? accent : "ocean";
       })();
     </script>
-    <link rel="stylesheet" href="styles.css?v=20260825h" />
-    <link rel="stylesheet" href="workbench.css?v=20260825h" />
-    <link rel="stylesheet" href="multi-platform.css?v=20260825h" />
+    <link rel="stylesheet" href="styles.css?v=20260825i" />
+    <link rel="stylesheet" href="workbench.css?v=20260825i" />
+    <link rel="stylesheet" href="multi-platform.css?v=20260825i" />
   </head>
   <body>
     <svg class="svg-sprite" aria-hidden="true">
@@ -274,7 +274,7 @@
           </header>
           <div id="mpKpis" class="mp-kpis"></div>
           <div id="mpBody" class="mp-body"></div>
-          <p class="mp-foot">口径：天猫取生意参谋「询单到付款」汇总值（延迟列，T+2 回填）· 前置 = 客服「思思」；京东取京麦每日数据店铺总值 · 前置 = 「暖暖」；抖音取飞鸽「有效评价/有效好评」· 前置 = 「暖暖1」。数据由 multi-sync-cloud.cjs 写入云端 days。</p>
+          <p class="mp-foot">口径：天猫取生意参谋「询单到付款」汇总值（延迟列，T+2 回填）· 前置 = 客服「思思」；京东取京麦每日数据店铺总值，<strong>统计日为前日 T-2</strong>（每次采集重采前一天复查，有变化自动修正）· 前置 = 「暖暖」；抖音取飞鸽「有效评价/有效好评」· 前置 = 「暖暖1」。数据由 multi-sync-cloud.cjs 写入云端 days。</p>
         </section>
 
         <section id="shopsView" class="workbench-view panel" hidden>
@@ -608,10 +608,10 @@
       </div>
     </div>
 
-    <script src="workbench.js?v=20260825h"></script>
-    <script src="weekly-review.js?v=20260825h"></script>
-    <script src="multi-platform.js?v=20260825h"></script>
-    <script src="xlsx-import.js?v=20260825h"></script>
-    <script type="module" src="app.js?v=20260825h"></script>
+    <script src="workbench.js?v=20260825i"></script>
+    <script src="weekly-review.js?v=20260825i"></script>
+    <script src="multi-platform.js?v=20260825i"></script>
+    <script src="xlsx-import.js?v=20260825i"></script>
+    <script type="module" src="app.js?v=20260825i"></script>
   </body>
 </html>
