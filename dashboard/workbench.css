@@ -1359,6 +1359,15 @@ html[data-theme-resolved="light"] .timeline-dates button:hover { background: rgb
 .mpm-tag-jdm { color: #e1251b; }
 .mpm-tag-dyd { color: #fe2c55; }
 
+/* 主月度表里给多平台店加的平台徽标（2026-12-02） */
+.monthly-table td.mt-name .mpm-tag {
+  margin-right: 5px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  line-height: 1.45;
+  vertical-align: 1px;
+}
+
 
 /* ============================================================
    2026-10-26 指标卡四段式：值 / 环比 / 目标线 / 状态

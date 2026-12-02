@@ -652,8 +652,9 @@ function renderMonthlyTable() {
   headHtml += "</tr>";
   head.innerHTML = headHtml;
 
-  // 第一遍：收集每日值与月均
-  const rows = shopsKeyFirst(pddShops(cloudShops, prefix), prefix).map((shop) => {
+  // 第一遍：收集每日值与月均（2026-12-02 起含天猫/京东/抖音 —— 它们在探域同样有
+  // 采纳/生成/纯智数据，之前按平台隔离会让「多平台店的采纳率去哪了」无解）
+  const rows = shopsKeyFirst(visibleShops(cloudShops, prefix), prefix).map((shop) => {
     const vals = [];
     for (let i = 1; i <= daysInMonth; i++) {
       const dateKey = prefix + "-" + String(i).padStart(2, "0");
@@ -699,8 +700,12 @@ function renderMonthlyTable() {
     const avgTitle = r.mode === "simple"
       ? "本月未存计数，退化为各日简单平均"
       : "月均（累计口径）";
+    const plat = shopPlatform(r.shop);
+    const platTag = plat && plat !== "拼多多"
+      ? `<span class="mpm-tag mpm-tag-${plat === "天猫" ? "tmall" : plat === "京东" ? "jdm" : "dyd"}">${plat}</span>`
+      : "";
     return `<tr class="${isKey ? "key-row" : ""}">` +
-      `<td class="mt-name" title="${r.shop.name}">${r.shop.name}</td>` +
+      `<td class="mt-name" title="${r.shop.name}">${platTag}${r.shop.name}</td>` +
       `<td class="mt-sum mt-avg" style="${heat(r.avg)}" title="${avgTitle}">${fmt2(r.avg, sfx)}</td>` +
       `<td class="mt-sum">${cmp}</td>` +
       `<td class="mt-sum mt-rank">${r.rank ? r.rank : "—"}</td>` +
