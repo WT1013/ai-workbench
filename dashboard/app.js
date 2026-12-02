@@ -700,10 +700,7 @@ function renderMonthlyTable() {
     const avgTitle = r.mode === "simple"
       ? "本月未存计数，退化为各日简单平均"
       : "月均（累计口径）";
-    const plat = shopPlatform(r.shop);
-    const platTag = plat && plat !== "拼多多"
-      ? `<span class="mpm-tag mpm-tag-${plat === "天猫" ? "tmall" : plat === "京东" ? "jdm" : "dyd"}">${plat}</span>`
-      : "";
+    const platTag = platformTag(r.shop);
     return `<tr class="${isKey ? "key-row" : ""}">` +
       `<td class="mt-name" title="${r.shop.name}">${platTag}${r.shop.name}</td>` +
       `<td class="mt-sum mt-avg" style="${heat(r.avg)}" title="${avgTitle}">${fmt2(r.avg, sfx)}</td>` +
@@ -731,12 +728,21 @@ const MULTI_PLATFORM_ORDER = ["天猫", "京东", "抖音"];
 function shopPlatform(shop) {
   if (!shop) return "";
   const p = String(shop.platform || "");
+  if (p === "pdd") return "拼多多";
   if (p === "淘宝") return "天猫";
   if (p) return p;
   if (shop.jdm === true || shop.source === "jdm") return "京东";
   if (shop.dyd === true || shop.source === "dyd") return "抖音";
   if (shop.source === "sycm" || shop.source === "qianniu") return "天猫";
-  return "";
+  return "拼多多";
+}
+
+/* 平台徽标（月度表店名前用）。拼多多也要有，否则同列一半有标一半没标 */
+const PLATFORM_TAG_CLASS = { "拼多多": "pdd", "天猫": "tmall", "京东": "jdm", "抖音": "dyd" };
+function platformTag(shop) {
+  const plat = shopPlatform(shop) || "拼多多";
+  const cls = PLATFORM_TAG_CLASS[plat] || "pdd";
+  return `<span class="mpm-tag mpm-tag-${cls}">${plat}</span>`;
 }
 
 function fmtInt(v) {

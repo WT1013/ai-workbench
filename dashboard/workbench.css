@@ -1237,7 +1237,7 @@ html[data-theme-resolved="light"] .timeline-dates button:hover { background: rgb
    2026-10-26 月度汇总：左侧固定区（店铺 / 日均 / 环比 / 排名）
    31 列日数据横向滚动时，这 4 列常驻，不用滚到底才能看汇总。
    ============================================================ */
-.monthly-table { --mt-col1: 208px; --mt-col2: 86px; --mt-col3: 92px; --mt-col4: 58px; }
+.monthly-table { --mt-col1: 246px; --mt-col2: 86px; --mt-col3: 92px; --mt-col4: 58px; }
 
 .monthly-table th.mt-name, .monthly-table td.mt-name {
   position: sticky; left: 0; z-index: 2;
@@ -1358,6 +1358,7 @@ html[data-theme-resolved="light"] .timeline-dates button:hover { background: rgb
 .mpm-tag-tmall { color: #ff6b35; }
 .mpm-tag-jdm { color: #e1251b; }
 .mpm-tag-dyd { color: #fe2c55; }
+.mpm-tag-pdd { color: #e02e24; }
 
 /* 主月度表里给多平台店加的平台徽标（2026-12-02） */
 .monthly-table td.mt-name .mpm-tag {
