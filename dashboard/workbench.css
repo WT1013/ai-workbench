@@ -1278,6 +1278,89 @@ html[data-theme-resolved="light"] .timeline-dates button:hover { background: rgb
 .mt-na { color: var(--muted); opacity: .6; }
 
 /* ============================================================
+   2026-12-02 多平台月度汇总（天猫 / 京东 / 抖音）
+   与上方拼多多表分开：口径不同（咨询-成交-评价 vs 探域 AI 指标）。
+   ============================================================ */
+.monthly-multi-block { margin-top: 20px; }
+.monthly-multi-head {
+  display: flex; align-items: baseline; gap: 10px;
+  margin: 0 2px 10px;
+}
+.monthly-multi-head h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }
+.monthly-multi-note { font-size: 12px; color: var(--muted); }
+
+.monthly-multi-wrap {
+  overflow: auto;
+  max-height: 320px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.mp-month-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12.5px;
+}
+.mp-month-table th,
+.mp-month-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.mp-month-table thead th {
+  position: sticky; top: 0; z-index: 3;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px; font-weight: 600;
+  letter-spacing: .02em;
+  text-align: right;
+  border-bottom: 1px solid var(--line-bright, var(--line));
+}
+.mp-month-table thead th.mpm-plat,
+.mp-month-table thead th.mpm-name { text-align: left; }
+
+.mp-month-table th.mpm-plat, .mp-month-table td.mpm-plat {
+  position: sticky; left: 0; z-index: 2;
+  width: 66px; min-width: 66px;
+  background: var(--panel-2);
+  text-align: left;
+}
+.mp-month-table th.mpm-name, .mp-month-table td.mpm-name {
+  position: sticky; left: 66px; z-index: 2;
+  width: 210px; min-width: 210px; max-width: 210px;
+  overflow: hidden; text-overflow: ellipsis;
+  background: var(--panel-2);
+  text-align: left; font-weight: 600;
+  border-right: 1px solid var(--line-bright, var(--line));
+}
+.mp-month-table thead th.mpm-plat,
+.mp-month-table thead th.mpm-name { z-index: 5; background: var(--panel); }
+.mp-month-table tbody tr:hover td { background: var(--panel-soft); }
+.mp-month-table tbody tr:hover td.mpm-plat,
+.mp-month-table tbody tr:hover td.mpm-name { background: var(--panel-soft); }
+
+.mp-month-table td.mpm-num { text-align: right; font-variant-numeric: tabular-nums; }
+.mp-month-table td.mpm-rate { font-weight: 700; color: var(--text); }
+.mp-month-table td.mpm-days { text-align: center; color: var(--muted); }
+.mp-month-table tbody tr.key-row td.mpm-name { color: var(--accent-300); }
+.mp-month-table tbody tr.mpm-empty td { color: var(--muted); opacity: .65; }
+
+.mpm-tag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 5px;
+  border: 1px solid currentColor;
+  font-size: 10.5px; font-weight: 600;
+  line-height: 1.5;
+}
+.mpm-tag-tmall { color: #ff6b35; }
+.mpm-tag-jdm { color: #e1251b; }
+.mpm-tag-dyd { color: #fe2c55; }
+
+
+/* ============================================================
    2026-10-26 指标卡四段式：值 / 环比 / 目标线 / 状态
    四张卡有三种材质（cyan/original/chrome 浅底、rain 深底），
    语义色必须两套，否则浅底上看不见。

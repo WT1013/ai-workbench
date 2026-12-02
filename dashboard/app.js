@@ -706,6 +706,125 @@ function renderMonthlyTable() {
       `<td class="mt-sum mt-rank">${r.rank ? r.rank : "—"}</td>` +
       cells + "</tr>";
   }).join("");
+
+  renderMonthlyMulti(prefix);
+}
+
+/* ===== 多平台月度汇总（2026-12-02） =====
+   天猫 / 京东京麦 / 抖音飞鸽没有探域那套 AI 指标（采纳、生成、纯智…），
+   主表只放拼多多。这里按月累计它们的咨询、成交、评价：
+     · 计数类 = Σ 本月每日值（缺值日不参与，不当 0）
+     · 转化率 = Σ成交 ÷ Σ咨询；好评率 = Σ好评 ÷ Σ评价
+   天猫「店铺询单 / 店铺终付」是 T+2 延迟列，月初几天会是「—」，属正常。 */
+const MULTI_MONTH_SPEC = {
+  "天猫": { consult: "inquiryCount", deal: "inquiryFinalPay", review: "preReviewCount", good: "preSatisfyCount" },
+  "京东": { consult: "preReception", deal: "order24h", review: "reviewCount", good: "goodReviewCount" },
+  "抖音": { consult: null, deal: null, review: "dydCommentCnt", good: "dydGoodCommentCnt" }
+};
+const MULTI_PLATFORM_ORDER = ["天猫", "京东", "抖音"];
+
+function shopPlatform(shop) {
+  if (!shop) return "";
+  const p = String(shop.platform || "");
+  if (p === "淘宝") return "天猫";
+  if (p) return p;
+  if (shop.jdm === true || shop.source === "jdm") return "京东";
+  if (shop.dyd === true || shop.source === "dyd") return "抖音";
+  if (shop.source === "sycm" || shop.source === "qianniu") return "天猫";
+  return "";
+}
+
+function fmtInt(v) {
+  if (v === null || v === undefined) return "—";
+  return Math.round(v).toLocaleString("zh-CN");
+}
+function fmtRate(v) {
+  if (v === null || v === undefined) return "—";
+  return (Math.round(v * 10) / 10) + "%";
+}
+
+function renderMonthlyMulti(prefix) {
+  const block = document.querySelector("#monthlyMultiBlock");
+  const head = document.querySelector("#monthlyMultiHead");
+  const body = document.querySelector("#monthlyMultiBody");
+  if (!block || !head || !body) return;
+
+  const list = multiShops(cloudShops, prefix);
+  if (!list.length) { block.hidden = true; return; }
+  block.hidden = false;
+
+  const y = parseInt(prefix.slice(0, 4), 10);
+  const m = parseInt(prefix.slice(5, 7), 10);
+  const daysIn = new Date(y, m, 0).getDate();
+
+  head.innerHTML = '<tr>' +
+    '<th class="mpm-plat">平台</th>' +
+    '<th class="mpm-name">店铺</th>' +
+    '<th class="mpm-num" title="天猫=店铺询单人数；京东=售前接待人数">咨询 / 接待</th>' +
+    '<th class="mpm-num" title="天猫=最终付款人数；京东=24H下单人数">成交 / 下单</th>' +
+    '<th class="mpm-num" title="Σ成交 ÷ Σ咨询（本月累计，非日均）">转化率</th>' +
+    '<th class="mpm-num" title="天猫=前置评价数；京东=评价量；抖音=前置评价">评价数</th>' +
+    '<th class="mpm-num" title="天猫=前置满意数；京东=好评量；抖音=前置满意">好评数</th>' +
+    '<th class="mpm-num" title="Σ好评 ÷ Σ评价">好评率</th>' +
+    '<th class="mpm-days" title="本月有数据的天数">数据天数</th>' +    '</tr>';
+
+  const rows = [];
+  MULTI_PLATFORM_ORDER.forEach((platform) => {
+    const spec = MULTI_MONTH_SPEC[platform];
+    if (!spec) return;
+    const shops = shopsKeyFirst(list.filter((s) => shopPlatform(s) === platform), prefix);
+    shops.forEach((shop) => {
+      let consult = 0, deal = 0, review = 0, good = 0;
+      let hasConsult = false, hasDeal = false, hasReview = false, hasGood = false;
+      let dayCnt = 0;
+      for (let i = 1; i <= daysIn; i++) {
+        const key = prefix + "-" + String(i).padStart(2, "0");
+        const day = cloudDays && cloudDays[key];
+        const sd = day && day.shopData && day.shopData[shop.id];
+        if (!sd) continue;
+        let touched = false;
+        if (spec.consult) {
+          const v = toNumOrNull(sd[spec.consult]);
+          if (v !== null) { consult += v; hasConsult = true; touched = true; }
+          const d = toNumOrNull(sd[spec.deal]);
+          if (d !== null) { deal += d; hasDeal = true; touched = true; }
+        }
+        const rv = toNumOrNull(sd[spec.review]);
+        if (rv !== null) { review += rv; hasReview = true; touched = true; }
+        const gv = toNumOrNull(sd[spec.good]);
+        if (gv !== null) { good += gv; hasGood = true; touched = true; }
+        if (touched) dayCnt++;
+      }
+      const conv = hasConsult && consult > 0 ? (deal / consult) * 100 : null;
+      const goodRate = hasReview && review > 0 ? (good / review) * 100 : null;
+      rows.push({
+        platform, shop,
+        consult: hasConsult ? consult : null,
+        deal: hasDeal ? deal : null,
+        conv,
+        review: hasReview ? review : null,
+        good: hasGood ? good : null,
+        goodRate,
+        dayCnt
+      });
+    });
+  });
+
+  body.innerHTML = rows.map((r) => {
+    const isKey = isKeyShopIn(r.shop, prefix);
+    const empty = r.dayCnt === 0;
+    return `<tr class="${isKey ? "key-row" : ""}${empty ? " mpm-empty" : ""}">` +
+      `<td class="mpm-plat"><span class="mpm-tag mpm-tag-${r.platform === "天猫" ? "tmall" : r.platform === "京东" ? "jdm" : "dyd"}">${r.platform}</span></td>` +
+      `<td class="mpm-name" title="${r.shop.name}">${r.shop.name}</td>` +
+      `<td class="mpm-num">${fmtInt(r.consult)}</td>` +
+      `<td class="mpm-num">${fmtInt(r.deal)}</td>` +
+      `<td class="mpm-num mpm-rate">${fmtRate(r.conv)}</td>` +
+      `<td class="mpm-num">${fmtInt(r.review)}</td>` +
+      `<td class="mpm-num">${fmtInt(r.good)}</td>` +
+      `<td class="mpm-num mpm-rate">${fmtRate(r.goodRate)}</td>` +
+      `<td class="mpm-days">${r.dayCnt || "—"}</td>` +
+      '</tr>';
+  }).join("");
 }
 
 function setDashboardMode(mode) {

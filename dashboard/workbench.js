@@ -172,6 +172,17 @@
   function wbVisibleShops(list, ym) {
     return (list || []).filter(function (s) { return wbShopVisible(s, ym); });
   }
+  /* 店铺所属平台（与 app.js 的 shopPlatform 同口径） */
+  function wbPlatformOf(shop) {
+    if (!shop) { return ""; }
+    var p = String(shop.platform || "");
+    if (p === "淘宝") { return "天猫"; }
+    if (p) { return p; }
+    if (shop.jdm === true || shop.source === "jdm") { return "京东"; }
+    if (shop.dyd === true || shop.source === "dyd") { return "抖音"; }
+    if (shop.source === "sycm" || shop.source === "qianniu") { return "天猫"; }
+    return "";
+  }
   /* 重点店标记按月生效（2026-11-25 起，2026-12-01 加 keyFrom，与 app.js isKeyShopIn 同口径）：
      key===true 且落在 [keyFrom, keyUntil] 区间内才算该月重点 */
   function wbKeyShopIn(shop, ym) {
@@ -2572,6 +2583,37 @@
         aiFmt(aiAvg(pure)), aiFmt(aiAvg(tm))].join("|"));
     });
     out.push("说明：三个比率按整月累计计数计算（分母=Agentic消息数）；纯智与3分钟为有效日均值。");
+
+    /* 多平台（天猫/京东/抖音）—— 咨询-成交-评价口径，与上面的探域 AI 指标不同赛道 */
+    var MULTI_SPEC = {
+      "天猫": { consult: "inquiryCount", deal: "inquiryFinalPay", review: "preReviewCount", good: "preSatisfyCount" },
+      "京东": { consult: "preReception", deal: "order24h", review: "reviewCount", good: "goodReviewCount" },
+      "抖音": { review: "dydCommentCnt", good: "dydGoodCommentCnt" }
+    };
+    var multiRows = [];
+    wbVisibleShops(shopLibrary).forEach(function (s) {
+      var p = wbPlatformOf(s);
+      var spec = MULTI_SPEC[p];
+      if (!spec) { return; }
+      var c = 0, dl = 0, rv = 0, gd = 0, has = false;
+      days.forEach(function (k) {
+        var d = (state.days[k] && state.days[k].shopData && state.days[k].shopData[s.id]) || {};
+        if (spec.consult) {
+          var cv = aiNum(d[spec.consult]); if (cv !== null) { c += cv; has = true; }
+          var dv = aiNum(d[spec.deal]); if (dv !== null) { dl += dv; has = true; }
+        }
+        var r = aiNum(d[spec.review]); if (r !== null) { rv += r; has = true; }
+        var g = aiNum(d[spec.good]); if (g !== null) { gd += g; has = true; }
+      });
+      if (!has) { return; }
+      multiRows.push([p, String(s.name || s.id) + (wbKeyShopIn(s) ? "★" : ""), c, dl,
+        c ? (dl / c * 100).toFixed(2) : "—", rv, gd, rv ? (gd / rv * 100).toFixed(2) : "—"].join("|"));
+    });
+    if (multiRows.length) {
+      out.push("", "【多平台月度汇总 · 咨询-成交-评价口径】",
+        "平台|店铺|咨询/接待|成交/下单|转化率%|评价数|好评数|好评率%");
+      out.push.apply(out, multiRows);
+    }
     return out.join("\n");
   }
 

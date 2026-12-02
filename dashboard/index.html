@@ -20,9 +20,9 @@
         document.documentElement.dataset.accent = ["emerald", "ocean", "iris", "amber", "sakura"].includes(accent) ? accent : "ocean";
       })();
     </script>
-    <link rel="stylesheet" href="styles.css?v=20260825i" />
-    <link rel="stylesheet" href="workbench.css?v=20260825i" />
-    <link rel="stylesheet" href="multi-platform.css?v=20260825i" />
+    <link rel="stylesheet" href="styles.css?v=20260825j" />
+    <link rel="stylesheet" href="workbench.css?v=20260825j" />
+    <link rel="stylesheet" href="multi-platform.css?v=20260825j" />
   </head>
   <body>
     <svg class="svg-sprite" aria-hidden="true">
@@ -173,6 +173,21 @@
               <thead id="monthlyTableHead"></thead>
               <tbody id="monthlyTableBody"></tbody>
             </table>
+          </div>
+
+          <!-- 多平台月度汇总（2026-12-02）：天猫/京东/抖音走咨询-成交-评价口径，
+               与拼多多探域 AI 指标不同赛道，单独一块表，避免同表混口径 -->
+          <div id="monthlyMultiBlock" class="monthly-multi-block" hidden>
+            <div class="monthly-multi-head">
+              <h3>多平台月度汇总</h3>
+              <span class="monthly-multi-note">天猫 / 京东 / 抖音 · 月累计口径（转化率、好评率 = Σ分子 ÷ Σ分母）</span>
+            </div>
+            <div class="monthly-multi-wrap">
+              <table class="mp-month-table">
+                <thead id="monthlyMultiHead"></thead>
+                <tbody id="monthlyMultiBody"></tbody>
+              </table>
+            </div>
           </div>
         </section>
 
@@ -608,10 +623,10 @@
       </div>
     </div>
 
-    <script src="workbench.js?v=20260825i"></script>
-    <script src="weekly-review.js?v=20260825i"></script>
-    <script src="multi-platform.js?v=20260825i"></script>
-    <script src="xlsx-import.js?v=20260825i"></script>
-    <script type="module" src="app.js?v=20260825i"></script>
+    <script src="workbench.js?v=20260825j"></script>
+    <script src="weekly-review.js?v=20260825j"></script>
+    <script src="multi-platform.js?v=20260825j"></script>
+    <script src="xlsx-import.js?v=20260825j"></script>
+    <script type="module" src="app.js?v=20260825j"></script>
   </body>
 </html>
