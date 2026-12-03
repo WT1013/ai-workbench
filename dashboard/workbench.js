@@ -969,17 +969,41 @@
       '<div class="shot-footer">— 远山工作台 出品 —</div>' +
       '</div>';
   }
+  // 弹窗内容高约 1070px, 笔记本/小屏下会被 max-height:92vh 截断(需滚动, 看起来像「超出显示」)。
+  // 用 zoom 等比缩放(会改变布局尺寸, flex 居中才正确; transform 会与 flex 高度计算打架)。
+  function fitReportModal() {
+    var body = document.querySelector(".report-modal-body");
+    var paper = $id("reportModalContent");
+    if (!body || !paper) { return; }
+    body.style.zoom = "";
+    body.style.maxHeight = "";
+    body.style.overflowY = "";
+    var h = paper.offsetHeight || 0;
+    if (!h) { return; }
+    var avail = window.innerHeight * 0.92 - 8;
+    var s = Math.min(1, avail / h);
+    if (s < 0.995) {
+      body.style.zoom = s.toFixed(4);
+      body.style.maxHeight = "none";
+      body.style.overflowY = "visible";
+    }
+  }
   function showReportModal() {
     var modal = $id("reportModal");
     var content = $id("reportModalContent");
     if (!modal || !content) { return; }
     content.innerHTML = buildReportShotHtml();
     modal.hidden = false;
+    requestAnimationFrame(function () { requestAnimationFrame(fitReportModal); });
   }
   function hideReportModal() {
     var modal = $id("reportModal");
     if (modal) { modal.hidden = true; }
   }
+  window.addEventListener("resize", function () {
+    var m = $id("reportModal");
+    if (m && !m.hidden) { fitReportModal(); }
+  });
 
   /* ---------- 店铺库视图 ---------- */
   function shopKey(shop, ym) { return wbKeyShopIn(shop, ym); }
