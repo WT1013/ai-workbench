@@ -460,12 +460,10 @@ html, body { overflow-x: hidden; }
   border-radius: 999px; padding: 5px 14px; font-size: 12.5px;
 }
 .shot-body { padding: 36px 22px 4px; }
-.shot-layout { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; align-items: stretch; }
-/* 左列表格卡片撑满左列, 消除表格下方大片留白 */
-.shot-layout > .shot-card:first-child { display: flex; flex-direction: column; }
-.shot-layout > .shot-card:first-child .shot-card-top { flex: 0 0 auto; }
-.shot-layout > .shot-card:first-child .shot-table { flex: 1 1 auto; height: 100%; }
-.shot-layout-right { display: flex; flex-direction: column; gap: 14px; }
+/* 版面: 指标表通栏置顶 → 下方「当日配置总结 / 问题反馈」左右双栏 → 明日待办通栏
+   2026-12-03: 原来左右 3:2 分栏时, 左表比右列矮一截, 下方露出大片米色空白; 改通栏后无空档 */
+.shot-layout { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: stretch; }
+.shot-layout-right { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: stretch; }
 .shot-card { background: #FFFFFF; border: 1px solid rgba(29,78,216,.12); border-radius: 14px; padding: 16px 18px; }
 .shot-card.flex1 { flex: 1; }
 .shot-card-head {
@@ -527,6 +525,7 @@ html, body { overflow-x: hidden; }
 /* 响应式 */
 @media (max-width: 760px) {
   .shot-layout { grid-template-columns: 1fr; }
+  .shot-layout-right { grid-template-columns: 1fr; }
   .shot-todo-grid { grid-template-columns: 1fr; }
   .shot-hero-top { flex-wrap: wrap; gap: 12px; }
 }
