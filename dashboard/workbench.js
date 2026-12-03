@@ -819,21 +819,32 @@
 
   /* ---------- 日报弹窗（参考老版日报绿色主题）---------- */
   // 生成老版日报示意图 HTML（弹窗 + 复制/下载图片共用）
-  // 日报长文本排版: 优先按用户换行分段 → 再按句末标点(。；!?！？) → 最后按逗号(长流水账)
+  // 日报长文本排版: 先按「问题：/分析：/尝试动作：」等标签断行 → 再按用户换行 → 再按句末标点 → 最后按逗号
   // 切出多条且长度合理才渲染为带圆点的列表(缓解整段文字堆积感), 否则原样输出
-  // plain=true: 强制按「一整段」输出(不分点), 只保留用户自己的换行(pre-wrap)
-  function fmtShotText(txt, plain) {
+  // 2026-12-03: 去掉 plain「整段不拆」分支, 问题反馈同样分点; 冒号标签条目加粗以便扫读
+  var SHOT_LEAD_RE = /(^|[\s。；;，、])(问题描述|问题反馈|问题|分析问题原因|原因分析|分析|尝试动作|处理动作|执行动作|根本原因|根因|结论|下一步|明日计划|动作)([：:])/g;
+  function shotLeadBreak(str) {
+    return str.replace(SHOT_LEAD_RE, function (m, pre, label, colon) {
+      return (pre === "" ? "" : pre.replace(/\s+$/, "")) + "\n" + label + colon;
+    });
+  }
+  function fmtShotText(txt) {
     var t = String(txt == null ? "" : txt).trim();
     if (!t) { return "（无）"; }
-    if (plain) { return esc(t); }
     var splitBy = function (str, re) {
       return (str.match(re) || []).map(function (s) { return s.trim(); }).filter(Boolean);
     };
     var render = function (parts) {
       return '<ul class="shot-text-list">' + parts.map(function (p) {
-        return "<li>" + esc(p.replace(/[，,、]+$/, "").trim()) + "</li>";
+        var s = esc(p.replace(/[，,、]+$/, "").trim());
+        // 「标签：」前缀上色加粗, 便于扫读重点
+        s = s.replace(/^([^：:\s]{2,10})[：:]/, '<b class="shot-li-label">$1：</b>');
+        return "<li>" + s + "</li>";
       }).join("") + "</ul>";
     };
+    // 0) 标签型分段(「问题：」「分析…：」「尝试动作：」)
+    var lead = shotLeadBreak(t).split(/\r?\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    if (lead.length >= 2 && t.length / lead.length >= 6) { return render(lead); }
     // 1) 用户换行
     var parts = t.split(/\r?\n+/).map(function (s) {
       return s.replace(/^[\s·•\-\u2013\u2014]+/, "").trim();
@@ -949,7 +960,7 @@
           '<div class="shot-card flex1"><div class="shot-card-head">当日配置总结</div>' +
             '<div class="shot-text">' + fmtShotText(summaryTxt) + '</div></div>' +
           '<div class="shot-card flex1"><div class="shot-card-head">问题反馈</div>' +
-            '<div class="shot-text shot-text-para">' + fmtShotText(feedbackTxt, true) + '</div></div>' +
+            '<div class="shot-text">' + fmtShotText(feedbackTxt) + '</div></div>' +
         '</div>' +
       '</div>' +
       '<div class="shot-todo-card"><div class="shot-card-head">明日待办 · 调优重点</div>' + todoHtml + tomorrowUserHtml + '</div>' +
