@@ -471,6 +471,18 @@
   /* ── 同步多平台（走本地 serve.js 的 /sync-multi） ─────────────────
      采集要开有头浏览器跑 4 分钟左右，所以上面只负责点火，
      这里按 4 秒一轮轮询 /sync-multi-status 回显进度，结束后刷新。 */
+  /* 复用底部「正在同步」浮动条（与探域/拼多多同一根），让多平台采集也有进度提示 */
+  function mpSyncBar(task, cancelable, hide) {
+    var bar = document.getElementById("syncStatusBar");
+    if (!bar) { return; }
+    if (hide) { bar.hidden = true; return; }
+    var t = document.getElementById("syncStatusTask");
+    if (t) { t.textContent = task || "多平台采集（天猫/京东/抖音）"; }
+    var c = document.getElementById("syncCancelBtn");
+    if (c) { c.style.display = cancelable === false ? "none" : ""; }
+    bar.hidden = false;
+  }
+
   function runSync(btn) {
     var host = window.__LOCAL_HOST || (location.port === "8080" || location.protocol === "file:" ? "" : "http://127.0.0.1:8080");
     if (!host) {
@@ -485,20 +497,23 @@
       .then(function (j) {
         if (!j || !j.ok) {
           btn.disabled = false; btn.textContent = old;
+          mpSyncBar("", false, true);
           toast((j && j.msg) || "启动失败");
           return;
         }
         toast("已开始采集：天猫 2 家 → 京东 2 家 → 抖音 → 写云端，约 4 分钟");
+        mpSyncBar("多平台采集（天猫/京东/抖音）已 0s · 启动浏览器", true);
         poll(btn, old, host, 0);
       })
       .catch(function (e) {
         btn.disabled = false; btn.textContent = old;
+        mpSyncBar("", false, true);
         toast("请求失败：" + ((e && e.message) || e) + "（本机服务是否在跑？）");
       });
   }
 
   function poll(btn, old, host, n) {
-    if (n > 200) { btn.disabled = false; btn.textContent = old; toast("采集超时，请查看 multi-daily.log"); return; }
+    if (n > 200) { btn.disabled = false; btn.textContent = old; mpSyncBar("", false, true); toast("采集超时，请查看 multi-daily.log"); return; }
     fetch(host + "/sync-multi-status")
       .then(function (r) { return r.json(); })
       .then(function (j) {
@@ -507,10 +522,12 @@
           var lines = String(j.log || "").split("\n").filter(function (l) { return l.trim(); });
           var last = lines[lines.length - 1] || "";
           if (last) btn.title = last.slice(0, 120);
+          mpSyncBar("多平台采集（天猫/京东/抖音）已 " + (j.elapsed || 0) + "s" + (last ? " · " + last.replace(/^\[\d\d:\d\d:\d\d\]\s*/, "").slice(0, 46) : ""), true);
           setTimeout(function () { poll(btn, old, host, n + 1); }, 4000);
         } else {
           btn.disabled = false;
           btn.textContent = old;
+          mpSyncBar("", false, true);
           toast("采集完成，正在刷新数据");
           setTimeout(function () { location.reload(); }, 1500);
         }
