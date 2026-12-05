@@ -460,15 +460,10 @@ html, body { overflow-x: hidden; }
   border-radius: 999px; padding: 5px 14px; font-size: 12.5px;
 }
 .shot-body { padding: 36px 22px 4px; }
-/* 版面: 第一行「指标表(左, 3fr) + 当日配置总结(右, 2fr)」→ 第二行「问题反馈」通栏 → 明日待办通栏
-   2026-12-03: 左表与右卡高度接近, 不会像 3:2 双卡那样在左表下方露大片空白; 问题反馈通栏后排成 3 段更清爽 */
-.shot-layout { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; align-items: stretch; }
-.shot-layout-right { display: block; }
-.shot-card-wide { grid-column: 1 / -1; }
-/* 右侧「当日配置总结」与左表等高后余量约 130px: 让条目在卡内均匀分布, 避免白卡下方堆一块空白 */
-.shot-layout-right > .shot-card { display: flex; flex-direction: column; }
-.shot-layout-right > .shot-card > .shot-text { flex: 1 1 auto; display: flex; }
-.shot-layout-right .shot-text-list { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-between; }
+/* 版面: 指标表通栏置顶 → 下方「当日配置总结 / 问题反馈」左右双栏 → 明日待办通栏
+   2026-12-05: 用户指定这版（总结在右、反馈在下方双栏中），从 3fr/2fr + 反馈通栏 回退 */
+.shot-layout { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: stretch; }
+.shot-layout-right { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: stretch; }
 .shot-card { background: #FFFFFF; border: 1px solid rgba(29,78,216,.12); border-radius: 14px; padding: 16px 18px; }
 .shot-card.flex1 { flex: 1; }
 .shot-card-head {
