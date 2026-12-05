@@ -959,9 +959,9 @@
         '<div class="shot-layout-right">' +
           '<div class="shot-card flex1"><div class="shot-card-head">当日配置总结</div>' +
             '<div class="shot-text">' + fmtShotText(summaryTxt) + '</div></div>' +
-          '<div class="shot-card flex1"><div class="shot-card-head">问题反馈</div>' +
-            '<div class="shot-text">' + fmtShotText(feedbackTxt) + '</div></div>' +
         '</div>' +
+        '<div class="shot-card shot-card-wide"><div class="shot-card-head">问题反馈</div>' +
+          '<div class="shot-text">' + fmtShotText(feedbackTxt) + '</div></div>' +
       '</div>' +
       '<div class="shot-todo-card"><div class="shot-card-head">明日待办 · 调优重点</div>' + todoHtml + tomorrowUserHtml + '</div>' +
       weekFocusHtml +
